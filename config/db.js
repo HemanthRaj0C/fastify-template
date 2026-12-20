@@ -17,19 +17,36 @@ function sslConfig() {
   return undefined;
 }
 
+// pg lets SSL options in the URL (e.g. ?sslmode=require) replace the ssl
+// object, which would drop the CA certificate. When .env configures SSL,
+// remove those URL options so the settings above are the ones used.
+const URL_SSL_PARAMS = ['sslmode', 'ssl', 'sslrootcert', 'sslcert', 'sslkey', 'uselibpqcompat'];
+
+function withoutUrlSslParams(url) {
+  const [base, query] = url.split('?');
+  if (!query) return url;
+  const kept = query
+    .split('&')
+    .filter((pair) => pair && !URL_SSL_PARAMS.includes(pair.split('=')[0].toLowerCase()));
+  return kept.length ? `${base}?${kept.join('&')}` : base;
+}
+
 // DATABASE_URL (when set and not empty) wins over the individual DB_* settings
-const connectionString = process.env.DATABASE_URL;
+const ssl = sslConfig();
+const connectionString = process.env.DATABASE_URL && ssl
+  ? withoutUrlSslParams(process.env.DATABASE_URL)
+  : process.env.DATABASE_URL;
 
 const pool = new Pool(
   connectionString
-    ? { connectionString, ssl: sslConfig() }
+    ? { connectionString, ssl }
     : {
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 5432,
         database: process.env.DB_NAME || 'myapp',
         user: process.env.DB_USER || 'postgres',
         password: process.env.DB_PASSWORD || 'postgres',
-        ssl: sslConfig(),
+        ssl,
       }
 );
 
