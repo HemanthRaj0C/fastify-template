@@ -12,18 +12,22 @@ fastify.register(cors);
 // Register routes
 fastify.register(healthRoutes, { prefix: '/api' });
 
-// Start server
+// Available as fastify.db() in routes, whether or not MongoDB is up yet
+fastify.decorate('db', getDB);
+
+// Start server right away; the database connects in the background
 const start = async () => {
   try {
-    await connectDB();
-    fastify.decorate('db', getDB);
-    
     await fastify.listen({ port: PORT, host: '0.0.0.0' });
     console.log(`🚀 Server running on http://localhost:${PORT}`);
   } catch (err) {
-    console.warn('⚠️  Starting with database warning:', err.message);
-    await fastify.listen({ port: PORT, host: '0.0.0.0' });
+    fastify.log.error(err);
+    process.exit(1);
   }
+
+  connectDB().catch(() => {
+    console.warn('⚠️  Running without database for now: it will connect when MongoDB is available');
+  });
 };
 
 start();
